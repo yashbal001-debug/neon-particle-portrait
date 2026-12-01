@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Particle Portrait</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle, #101b35, #02030a 75%);
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+  padding: 25px 10px;
+}
+
+h1 {
+  color: #00eaff;
+  text-shadow: 0 0 15px #00bfff;
+  animation: neonGlow 2s ease-in-out infinite alternate;
+}
+
+@keyframes neonGlow {
+  from {
+    text-shadow: 0 0 8px #00bfff;
+  }
+  to {
+    text-shadow: 0 0 25px #00eaff, 0 0 40px #007bff;
+  }
+}
+
+p { color: #a9c9e8; }
+
+.controls { margin: 20px; }
+
+input, button {
+  padding: 12px;
+  margin: 7px;
+  border: 1px solid #00eaff;
+  border-radius: 8px;
+  background: #07172b;
+  color: white;
+}
+
+button { cursor: pointer; }
+
+button:hover {
+  background: #00cfff;
+  color: black;
+  box-shadow: 0 0 10px #00eaff, 0 0 25px #007bff;
+  transform: scale(1.05);
+  transition: 0.3s ease;
+}
+
+canvas {
+  display: block;
+  width: min(95%, 850px);
+  height: auto;
+  margin: 20px auto;
+  border: 1px solid #00dfff;
+  border-radius: 12px;
+  box-shadow: 0 0 25px #007bff66;
+}
+@media (max-width: 600px) {
+  body {
+    padding: 15px 8px;
+  }
+
+  h1 {
+    font-size: 24px;
+  }
+
+  p {
+    font-size: 14px;
+  }
+
+  .controls {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  input, button {
+    max-width: 95%;
+  }
+
+  canvas {
+    width: 100%;
+    height: auto;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<h1>NEON PARTICLE PORTRAIT</h1>
+<p>Upload your photo and watch the magic!</p>
+
+<div class="controls">
+  <input type="file" id="upload" accept="image/*">
+  <button id="download">Download Image</button>
+  <label for="speedControl">Animation Speed:</label>
+<input type="range" id="speedControl" min="1" max="10" value="5">
+<span id="speedValue">5</span>
+</div>
+<p id="particleCount">Particles: 0</p>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+let particles = [];
+let speedMultiplier = 1;
+const speedControl = document.getElementById("speedControl");
+const speedValue = document.getElementById("speedValue");
+
+speedControl.addEventListener("input", () => {
+  speedMultiplier = Number(speedControl.value) / 5;
+  speedValue.textContent = speedControl.value;
+});
+let animationId;
+let mouse = { x: -1000, y: -1000 };
+
+const source = document.createElement("canvas");
+const sctx = source.getContext("2d");
+
+canvas.width = 800;
+canvas.height = 600;
+
+document.getElementById("upload").onchange = function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  if (!file.type.startsWith("image/")) {
+    alert("Please select an image.");
+    return;
+  }
+
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+
+  img.onload = function() {
+    cancelAnimationFrame(animationId);
+
+    const scale = Math.min(
+      1,
+      1000 / img.width,
+      750 / img.height
+    );
+
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+
+    source.width = canvas.width;
+    source.height = canvas.height;
+
+    sctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+    const data = sctx.getImageData(
+      0, 0, canvas.width, canvas.height
+    ).data;
+
+    particles = [];
+
+    for (let y = 0; y < canvas.height; y += 5) {
+      for (let x = 0; x < canvas.width; x += 5) {
+        const i = (y * canvas.width + x) * 4;
+
+        if (data[i + 3] < 100) continue;
+
+        const brightness =
+          (data[i] + data[i + 1] + data[i + 2]) / 3;
+
+        if (brightness > 10) {
+          particles.push ({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            tx: x,
+            ty: y,
+            color: `rgb(${data[i]},${data[i+1]},${data[i+2]})`,
+            size: 0.7 + Math.random() * 1,
+            speed: (0.025 + Math.random() * 0.035) * speedMultiplier
+          });
+        }
+      }
+    }
+document.getElementById("particleCount").textContent =
+  "Particles: " + particles.length;
+    URL.revokeObjectURL(url);
+    animate();
+  };
+
+  img.onerror = function() {
+    alert("Image could not be loaded.");
+    URL.revokeObjectURL(url);
+  };
+
+  img.src = url;
+};
+
+function animate() {
+  ctx.fillStyle = "rgba(2, 5, 18, 0.28)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  for (const p of particles) {
+    p.x += (p.tx - p.x) * p.speed;
+    p.y += (p.ty - p.y) * p.speed;
+
+    const dx = p.x - mouse.x;
+    const dy = p.y - mouse.y;
+    const distance = Math.hypot(dx, dy);
+
+    if (distance < 75 && distance > 0) {
+      const force = (75 - distance) / 75;
+      p.x += (dx / distance) * force * 2;
+      p.y += (dy / distance) * force * 2;
+    }
+
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.lineWidth = 0.5;
+
+    ctx.fillStyle = p.color;
+    ctx.strokeStyle = `hsl(${(p.x / canvas.width) * 360}, 100%, 65%)`;
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = "#ffffff";
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.shadowBlur = 0;
+  animationId = requestAnimationFrame(animate);
+}
+
+canvas.addEventListener("mousemove", e => {
+  const rect = canvas.getBoundingClientRect();
+  mouse.x = (e.clientX - rect.left) * canvas.width / rect.width;
+  mouse.y = (e.clientY - rect.top) * canvas.height / rect.height;
+});
+
+canvas.addEventListener("mouseleave", () => {
+  mouse.x = -1000;
+  mouse.y = -1000;
+});
+
+document.getElementById("download").onclick = () => {
+  if (!particles.length) {
+    alert("Upload a photo first!");
+    return;
+  }
+
+  const link = document.createElement("a");
+  link.download = "Neon-Portrait.png";
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+};
+</script>
+
+</body>
+</html>
